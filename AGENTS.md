@@ -16,10 +16,7 @@ backups, Ansible, Docker, first-time setup).
 - **One way to do a thing per layer.** No shell script *and* an ansible task for one
   job. A layer kept only as a fallback says so in its README.
 - **Security over convenience**, as defaults:
-  - Secrets never live in tracked files: node facts go in the tracked `docker/<stack>/.env`,
-    secrets in the gitignored `docker/<stack>/.secrets.env`.
-  - A credential that must survive a from-scratch redeploy is committed as a one-way
-    hash, never as ciphertext keyed by something in the repo.
+  - Secrets not allowed in tracked files unless properly encrypted.
   - Work that the OS already does unattended stays with the OS, not in an automation task.
 - **Rules are defaults, not a contract.** When one fights a case, break it and say why
   at the place it breaks — a one-line comment, or the README. A short note that carries a
@@ -119,6 +116,9 @@ its own playbook in this repo, not a new repo and not a playbook that branches.
 - The remote carries `V1`, `V2`, `isew` as backup branches: never delete them, never
   force-push over them.
 - Never `git push` unless explicitly asked; every other git operation is allowed.
+- `main` is never force-pushed; it stays the clean, linear record. `dev` is the working
+  branch — develop, rebase and squash there until things work and the commits are good,
+  then merge `dev` onto `main` cleanly. Force-push is a `dev`-only operation.
 
 ## 7. Git and ignore rules that bite
 
