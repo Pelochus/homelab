@@ -119,6 +119,9 @@ its own playbook in this repo, not a new repo and not a playbook that branches.
 - The remote carries `V1`, `V2`, `isew` as backup branches: never delete them, never
   force-push over them.
 - Never `git push` unless explicitly asked; every other git operation is allowed.
+- `main` is never force-pushed; it stays the clean, linear record. `dev` is the working
+  branch — develop, rebase and squash there until things work and the commits are good,
+  then merge `dev` onto `main` cleanly. Force-push is a `dev`-only operation.
 
 ## 7. Git and ignore rules that bite
 
