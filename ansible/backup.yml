@@ -1,6 +1,6 @@
 ---
 - name: Backup OS and important files
-  hosts: all
+  hosts: master
   become: true
 
   roles:

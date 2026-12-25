@@ -1,6 +1,6 @@
 ---
 - name: Install packages and deploy Docker containers
-  hosts: all
+  hosts: master
   become: true
 
   roles:

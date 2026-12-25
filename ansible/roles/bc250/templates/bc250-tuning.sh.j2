@@ -1,0 +1,31 @@
+#!/bin/sh
+# Re-applies the CPU governor at boot (sysfs doesn't persist it). GPU freq/voltage
+# belong to the governor service; SMU OC to bc250-smu-oc.service.
+set -eu
+
+GOV="{{ bc250_cpu_governor }}"
+MAX_FREQ_MHZ="{{ bc250_cpu_max_freq_mhz }}"
+CPUFREQ_DIR=/sys/devices/system/cpu/cpu0/cpufreq
+
+[ -n "$GOV" ] || exit 0
+
+if [ ! -d "$CPUFREQ_DIR" ]; then
+    echo "bc250-tuning: cpufreq not exposed yet (ACPI override applies on reboot)" >&2
+    exit 0
+fi
+
+for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+    echo "$GOV" > "$f"
+done
+
+if [ -n "$MAX_FREQ_MHZ" ] && [ -f "$CPUFREQ_DIR/cpuinfo_max_freq" ]; then
+    max_khz=$(cat "$CPUFREQ_DIR/cpuinfo_max_freq")
+    target_khz=$(( MAX_FREQ_MHZ * 1000 ))
+    if [ "$target_khz" -le "$max_khz" ]; then
+        for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_max_freq; do
+            echo "$target_khz" > "$f"
+        done
+    else
+        echo "bc250-tuning: ${MAX_FREQ_MHZ} MHz exceeds the hardware maximum, skipping cap" >&2
+    fi
+fi

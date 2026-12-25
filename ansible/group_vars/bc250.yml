@@ -1,0 +1,37 @@
+---
+# per-node overrides for PanaderIA, the BC-250 node (CachyOS)
+
+compose_stacks:
+  - beszel-agent
+  - ai
+
+# 10.0.2.0/24 network the beszel-agent and ai stacks join.
+panaderia_network: panaderia
+panaderia_subnet: 10.0.2.0/24
+panaderia_gateway: 10.0.2.1
+
+config_shell: /bin/bash
+
+# no watchdog device on this node
+config_watchdog_device: ""
+
+config_refresh_enabled: false
+
+config_syspkgs:
+  - base-devel
+  - lm_sensors
+  - bind
+  - fd
+  - dust
+
+  - docker
+  - docker-compose
+
+  - mesa-utils
+  - vulkan-radeon
+  - vulkan-tools
+  - libva-utils
+  - nvtop
+  - amdgpu_top
+
+  - cpupower

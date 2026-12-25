@@ -1,0 +1,89 @@
+---
+- name: Ensure the governor config directory exists
+  ansible.builtin.file:
+    path: "{{ bc250_governor_conf_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Fetch the governor release archive
+  ansible.builtin.get_url:
+    url: "{{ bc250_governor_base_url }}/{{ bc250_governor_archive }}"
+    dest: "/tmp/{{ bc250_governor_archive }}"
+    checksum: "sha256:{{ bc250_governor_sha256 }}"
+    mode: "0644"
+
+- name: Ensure the governor extraction directory exists
+  ansible.builtin.file:
+    path: "{{ bc250_governor_src }}"
+    state: directory
+    mode: "0755"
+
+- name: Extract the governor release archive
+  ansible.builtin.unarchive:
+    src: "/tmp/{{ bc250_governor_archive }}"
+    dest: "{{ bc250_governor_src }}"
+    remote_src: true
+    creates: "{{ bc250_governor_extracted }}/cyan-skillfish-governor-smu"
+
+- name: Install the governor binary
+  ansible.builtin.copy:
+    src: "{{ bc250_governor_extracted }}/cyan-skillfish-governor-smu"
+    dest: "{{ bc250_governor_bin }}"
+    owner: root
+    group: root
+    mode: "0755"
+    remote_src: true
+  become: true
+  notify: Restart GPU governor
+
+- name: Install the governor udev rule
+  ansible.builtin.copy:
+    src: "{{ bc250_governor_extracted }}/70-cyan-skillfish-governor.rules"
+    dest: /etc/udev/rules.d/70-cyan-skillfish-governor.rules
+    owner: root
+    group: root
+    mode: "0644"
+    remote_src: true
+  become: true
+
+# The unit is BindsTo= the device udev creates, so the rule must be live before start.
+# Unconditional: a cheap refresh that keeps the device unit present even on re-runs.
+- name: Reload udev rules and re-trigger the GPU device
+  ansible.builtin.shell:
+    cmd: |
+      udevadm control --reload-rules
+      udevadm trigger --action=change --subsystem-match=drm
+      udevadm settle --timeout=30 || true
+  become: true
+  changed_when: false
+
+- name: Lay down the governor config
+  ansible.builtin.template:
+    src: config.toml.j2
+    dest: "{{ bc250_governor_conf_dir }}/config.toml"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Restart GPU governor
+
+- name: Lay down the governor systemd unit
+  ansible.builtin.template:
+    src: cyan-skillfish-governor-smu.service.j2
+    dest: /etc/systemd/system/cyan-skillfish-governor-smu.service
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Restart GPU governor
+
+- name: Ensure the governor is enabled and running
+  ansible.builtin.systemd:
+    name: cyan-skillfish-governor-smu
+    enabled: true
+    state: started
+    daemon_reload: true
+  become: true

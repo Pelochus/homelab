@@ -1,6 +1,6 @@
 ---
 - name: Configure OS parameters
-  hosts: all
+  hosts: master
   become: true
 
   roles:

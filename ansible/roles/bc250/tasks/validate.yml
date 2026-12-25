@@ -1,0 +1,70 @@
+---
+# Host validation, adapted from wdonega/bc250-llm-setup 90-validate.sh. The
+# board's failure modes are silent (llvmpipe fallback, drifted DRM card index,
+# TTM cap never applied), so assert the end state. No vulkaninfo check: the GPU
+# is reached through device passthrough; groups only land on a fresh login.
+- name: Find the BC-250 GPU by PCI device ID
+  ansible.builtin.shell:
+    cmd: |
+      for c in /sys/class/drm/card*/device; do
+        [ "$(cat "$c/device" 2>/dev/null)" = "0x13fe" ] && dirname "$c"
+      done
+  register: bc250_gpu_drm
+  changed_when: false
+  failed_when: false
+
+- name: Assert the BC-250 GPU is bound
+  ansible.builtin.assert:
+    that:
+      - bc250_gpu_drm.stdout_lines | length > 0
+    fail_msg: No DRM device with PCI ID 0x13fe — amdgpu is not bound
+
+- name: Read the kernel cmdline
+  ansible.builtin.slurp:
+    src: /proc/cmdline
+  register: bc250_cmdline
+  changed_when: false
+
+- name: Assert the TTM limits are on the kernel cmdline
+  ansible.builtin.assert:
+    that:
+      - "'ttm.pages_limit=' in bc250_cmdline.content | b64decode"
+    fail_msg: No ttm.pages_limit on /proc/cmdline — the GTT cap is not in effect
+
+- name: Read the GTT total
+  ansible.builtin.slurp:
+    src: "{{ bc250_gpu_drm.stdout_lines[0] }}/device/mem_info_gtt_total"
+  register: bc250_gtt_total
+  changed_when: false
+
+- name: Assert the GTT ceiling is effective
+  ansible.builtin.assert:
+    that:
+      - (bc250_gtt_total.content | b64decode | int) >= 12884901888
+    fail_msg: GTT total below 12 GiB — the TTM limits are not in effect (reboot?)
+
+- name: Check the GPU governor service state
+  ansible.builtin.command: systemctl is-active --quiet cyan-skillfish-governor-smu
+  register: bc250_governor_state
+  changed_when: false
+  failed_when: false
+  when: bc250_governor_enabled
+
+- name: Assert the GPU governor is active
+  ansible.builtin.assert:
+    that:
+      - bc250_governor_state.rc == 0
+    fail_msg: cyan-skillfish-governor-smu is not active
+  when: bc250_governor_enabled
+
+- name: Check the effective groups of the connection user
+  ansible.builtin.command: id -nG
+  register: bc250_user_groups
+  changed_when: false
+  become: false
+
+- name: Assert the render group is effective
+  ansible.builtin.assert:
+    that:
+      - "'render' in bc250_user_groups.stdout_lines[0].split()"
+    fail_msg: render is not effective for the connection user — group memberships need a fresh login

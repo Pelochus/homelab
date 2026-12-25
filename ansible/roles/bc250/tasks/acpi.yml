@@ -1,0 +1,61 @@
+---
+- name: Ensure the ACPI override directory exists
+  ansible.builtin.file:
+    path: "{{ bc250_acpi_override_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Install the ACPI override tables
+  ansible.builtin.get_url:
+    url: "{{ bc250_acpi_base_url }}/{{ item.name }}"
+    dest: "{{ bc250_acpi_override_dir }}/{{ item.name }}"
+    checksum: "sha256:{{ item.sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  loop: "{{ bc250_acpi_tables }}"
+  loop_control:
+    label: "{{ item.name }}"
+  # The 8-core set (unlock.yml) replaces the e-tho PST; installing both would
+  # churn the file back and forth on every run.
+  when: not (bc250_core_unlock_enabled and item.name == 'SSDT-PST.aml')
+  notify: Rebuild initramfs
+
+- name: Read the mkinitcpio configuration
+  ansible.builtin.slurp:
+    path: /etc/mkinitcpio.conf
+  register: bc250_acpi_mkinitcpio
+  become: true
+  changed_when: false
+
+- name: Add the acpi_override hook to the mkinitcpio HOOKS line
+  ansible.builtin.replace:
+    path: /etc/mkinitcpio.conf
+    regexp: '^(HOOKS=[^)]*\bmicrocode\b)'
+    replace: '\1 acpi_override'
+  when: "'acpi_override' not in (bc250_acpi_mkinitcpio.content | b64decode)"
+  become: true
+  notify: Rebuild initramfs
+
+# The tables only reach the running kernel from the initrd. Every image that can
+# boot must carry them, whatever the change state of the tasks above was.
+- name: Verify the override tables are bundled in the installed initramfs images
+  ansible.builtin.shell:
+    cmd: |
+      set -eu
+      set -o pipefail
+      missing=0
+      for img in /boot/initramfs-linux*.img /boot/*/linux-*/initramfs; do
+          [ -f "$img" ] || continue
+          lsinitcpio -l "$img" 2>/dev/null | grep -q SSDT-PST.aml ||
+              { echo "not bundled: $img"; missing=1; }
+      done
+      exit "$missing"
+  register: bc250_acpi_bundle
+  changed_when: bc250_acpi_bundle.rc != 0
+  notify: Rebuild initramfs
+  become: true

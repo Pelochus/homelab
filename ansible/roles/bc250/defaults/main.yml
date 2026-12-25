@@ -1,0 +1,95 @@
+---
+# BC-250 hardware tuning. Versions and checksums are pinned; bump both together.
+
+# GPU governor (cyan-skillfish-governor-smu); without it the SkillFish GPU is pinned
+# at 1500 MHz. SMU build needs no kernel patch. Undervolt-only, no overclock.
+bc250_governor_enabled: true
+bc250_governor_version: "0.4.15"
+bc250_governor_sha256: "69e6a9eb485cce7db98a7e03189d68c30b987dbcac6e810c428ea170778f0822"
+bc250_governor_gh: "https://github.com/filippor/cyan-skillfish-governor"
+bc250_governor_rel: "cyan-skillfish-governor-smu-v{{ bc250_governor_version }}-x86_64-linux"
+bc250_governor_archive: "{{ bc250_governor_rel }}.tar.gz"
+bc250_governor_src: /tmp/bc250-governor-src
+bc250_governor_extracted: "{{ bc250_governor_src }}/{{ bc250_governor_rel }}"
+bc250_governor_conf_dir: /etc/cyan-skillfish-governor-smu
+bc250_governor_bin: /usr/bin/cyan-skillfish-governor-smu
+bc250_governor_base_url: "{{ bc250_governor_gh }}/releases/download/v{{ bc250_governor_version }}"
+
+# MHz cap + {frequency, voltage} curve; voltage must not decrease as frequency rises.
+bc250_gpu_max_freq_mhz: 1500
+bc250_gpu_safe_points:
+  - frequency: 500
+    voltage: 700
+  - frequency: 1000
+    voltage: 800
+  - frequency: 1175
+    voltage: 850
+  - frequency: 1500
+    voltage: 900
+
+# ACPI override (e-tho/bc250-acpi-fix): publishes CPU C-/P-states (freq sysfs stays
+# empty without them). Loaded from the initrd, so a reboot is required.
+bc250_acpi_enabled: true
+bc250_acpi_version: "1.1.1"
+bc250_acpi_gh: "https://github.com/e-tho/bc250-acpi-fix"
+bc250_acpi_base_url: "{{ bc250_acpi_gh }}/releases/download/v{{ bc250_acpi_version }}"
+bc250_acpi_override_dir: /etc/initcpio/acpi_override
+bc250_acpi_tables:
+  - name: SSDT-CPU.aml
+    sha256: 9cfc1a254ea8814988d5a700e2dba8ebbe4f290a3895435512ea8afa3ba6a46f
+  - name: SSDT-PST.aml
+    sha256: cb3c96c622d2d653777020283c434f92c26bf2c83502a27d9a398f98424a771f
+  - name: SSDT-STUBS.aml
+    sha256: c219ce775476725d49739024e149556228436a1c3faf0768a7c3eff9d85f66c2
+
+# Boot-time tuning: sysfs governor settings don't persist, so a unit re-applies them.
+# Skips until cpufreq appears (ACPI override). schedutil: load-driven (AI latency, idle power).
+bc250_tuning_enabled: true
+bc250_cpu_governor: schedutil
+bc250_cpu_max_freq_mhz: "" # empty = hardware max
+
+# bc250_smu_oc: CPU max boost clock, V/f curve scale and temp cap via the SMU mailbox.
+# OFF by default — find per-chip stable values with bc250-detect first. Ranges:
+# frequency 3500-4500 MHz, scale -50..0, temp 0-100 °C. Defaults are the stock no-op point.
+bc250_smu_enabled: false
+bc250_smu_sha: "17294cb495cf80bbd27254c711af4742c979d951"
+bc250_smu_gh: "https://github.com/bc250-collective/bc250_smu_oc"
+bc250_smu_venv: /opt/bc250-smu-oc
+bc250_smu_frequency: 3500
+bc250_smu_scale: 0
+bc250_smu_max_temperature: 90
+
+# Hardware unlocks — each gated by its own variable; enable after per-chip testing.
+# 24 -> 40 RDNA2 CUs via bc250-cu-live-manager (umr writes; boot service persists the mask).
+bc250_cu_unlock_enabled: false
+bc250_cu_gh: "WinnieLV/bc250-cu-live-manager"
+bc250_cu_sha: "a929085d791f126ce76a60eb609610820fb08066"
+bc250_cu_raw: "https://raw.githubusercontent.com/{{ bc250_cu_gh }}/{{ bc250_cu_sha }}"
+
+# 6 -> 8 Zen 2 cores via SMU mailbox; a cold boot reverts = escape hatch.
+bc250_core_unlock_enabled: false
+bc250_core_gh: "GabriWar/bc250-core-cu-unlock"
+bc250_core_sha: "c532536cdb3e71cc1ea30af36617b8c283487c96"
+bc250_core_raw: "https://raw.githubusercontent.com/{{ bc250_core_gh }}/{{ bc250_core_sha }}"
+# 8-core ACPI set: SSDT-PST replaces the e-tho PST with 8-core P-states, SSDT-CST adds
+# C-states.
+bc250_core_acpi_raw_base: "https://raw.githubusercontent.com/mendesrr/bc250-acpi-fix-updated-8c"
+bc250_core_acpi_sha: "83686c4670f29316bc4c396a9bda75281327a5e3"
+bc250_core_acpi_base_url: "{{ bc250_core_acpi_raw_base }}/{{ bc250_core_acpi_sha }}"
+bc250_core_acpi_tables:
+  - name: SSDT-CST.aml
+    sha256: 4ed0dfbae974426bdcc1d7d55da1d9669e5b7cc7c54b6e0683e8f2a6c76fbb81
+  - name: SSDT-PST.aml
+    sha256: 1fb4a2d01a32eee3b9226bcbb19f63878c346d434a360b1bb28f837d4a1a3eb0
+
+# VRAM split via bc250_memcfg — one-shot extended CMOS write (survives BIOS reflash, lost on
+# CMOS clear), applies after reboot. 512 MB dedicated = max AI headroom. Dynamic ceiling rides the
+# same flag: community profile only fits 512 MB — at 8/8 it exceeds borrowable RAM (OOM risk).
+bc250_vram_unlock_enabled: true
+bc250_memcfg_zip: "https://github.com/fanoush/bc250_memcfg/releases/download/v0.1/bc250_memcfg.zip"
+bc250_memcfg_zip_sha256: "bad02948484a6204010f2573a74cfd086e046f40df4d48bff556faf9e81f5c7a"
+bc250_vram_uma_size_mb: 512
+# Ceiling profile: gttsize in MiB (~14.4 GiB), pages = GB x 262144. Appended to
+# /etc/default/limine via +=, then limine-update regenerates entries. Empty disables it.
+bc250_vram_ceiling_cmdline: >-
+  amdgpu.gttsize=14750 ttm.pages_limit=3959290 ttm.page_pool_size=3959290

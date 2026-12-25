@@ -1,0 +1,42 @@
+# Baseline: upstream default-config.toml, undervolt-only for the BC-250 AI-server sweet spot.
+
+[gpu-usage]
+fix-metrics = true
+fix-freq = false
+method = "busy-flag"
+temp-read = "drm"
+flush-every = 10
+
+[gpu]
+set-method = "smu"
+
+[dbus]
+enabled = false
+
+[frequency-range]
+max = {{ bc250_gpu_max_freq_mhz }}
+
+[timing.ramp-rates]
+normal = 1
+burst = 50
+
+[timing]
+burst-samples = 60
+down-events = 5
+
+[frequency-thresholds]
+adjust = 10
+
+[load-target]
+upper = 0.80
+lower = 0.65
+
+[temperature]
+throttling = 85
+throttling_recovery = 75
+
+{% for point in bc250_gpu_safe_points %}
+[[safe-points]]
+frequency = {{ point.frequency }}
+voltage = {{ point.voltage }}
+{% endfor %}

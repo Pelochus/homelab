@@ -1,0 +1,16 @@
+[Unit]
+Description=Cyan Skillfish GPU Governor
+Conflicts=cyan-skillfish-governor.service cyan-skillfish-governor-tt.service oberon-governor.service
+# BindsTo= (not Wants=): fails once instead of looping if the GPU never appears; stops if the device goes away.
+BindsTo=dev-cyan_skillfish_gpu.device
+After=dev-cyan_skillfish_gpu.device
+
+[Service]
+ExecStart={{ bc250_governor_bin }} {{ bc250_governor_conf_dir }}/config.toml
+ManagedOOMPreference=avoid
+OOMScoreAdjust=-1000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

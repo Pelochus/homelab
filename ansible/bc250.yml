@@ -1,0 +1,127 @@
+---
+- name: Set up the BC-250 node
+  hosts: bc250
+  gather_facts: true
+  become: true
+
+  vars:
+    bc250_stacks_src: "{{ playbook_dir }}/../docker/bc250"
+    bc250_stacks_dest: "{{ homelab_root }}/docker/bc250"
+    bc250_render_device: /dev/dri/renderD128
+
+  roles:
+    - config
+    - bc250
+
+  tasks:
+    # render: GPU access survives a reset of the render node's 0660-default mode.
+    - name: Add the user to the Docker and render groups
+      ansible.builtin.user:
+        name: "{{ user }}"
+        groups: [docker, render]
+        append: true
+
+    - name: Enable the Docker service
+      ansible.builtin.systemd_service:
+        name: docker
+        state: started
+        enabled: true
+
+    # Group membership only takes effect on a fresh login
+    - name: Reconnect so the group memberships are active
+      ansible.builtin.meta: reset_connection
+
+    - name: Ensure each stack directory exists on the node
+      ansible.builtin.file:
+        path: "{{ bc250_stacks_dest }}/{{ item }}"
+        state: directory
+        owner: "{{ user }}"
+        group: "{{ user }}"
+        mode: "0755"
+      become: false
+      loop: "{{ compose_stacks }}"
+
+    - name: Lay down the stack compose and env files
+      ansible.builtin.copy:
+        src: "{{ bc250_stacks_src }}/{{ item[0] }}/{{ item[1] }}"
+        dest: "{{ bc250_stacks_dest }}/{{ item[0] }}/{{ item[1] }}"
+        owner: "{{ user }}"
+        group: "{{ user }}"
+        mode: "0644"
+      become: false
+      loop: "{{ compose_stacks | product(['docker-compose.yml', '.env']) }}"
+
+    - name: Lay down the stack secrets
+      ansible.builtin.copy:
+        src: "{{ bc250_stacks_src }}/{{ item }}/.secrets.env"
+        dest: "{{ bc250_stacks_dest }}/{{ item }}/.secrets.env"
+        owner: "{{ user }}"
+        group: "{{ user }}"
+        mode: "0600"
+      become: false
+      loop: "{{ compose_stacks }}"
+      no_log: true
+
+    - name: Create the panaderia Docker network
+      community.docker.docker_network:
+        name: "{{ panaderia_network }}"
+        driver: bridge
+        ipam_config:
+          - subnet: "{{ panaderia_subnet }}"
+            gateway: "{{ panaderia_gateway }}"
+      become: true
+
+    - name: Deploy the Docker containers
+      community.docker.docker_compose_v2:
+        project_src: "{{ bc250_stacks_dest }}/{{ item }}"
+        pull: missing
+        state: present
+      become: false
+      loop: "{{ compose_stacks }}"
+
+    - name: Lay down the ai stack hermes config and engine Dockerfile
+      ansible.builtin.copy:
+        src: "{{ bc250_stacks_src }}/ai/{{ item }}"
+        dest: "{{ bc250_stacks_dest }}/ai/{{ item }}"
+        owner: "{{ user }}"
+        group: "{{ user }}"
+        mode: "0644"
+      become: false
+      loop:
+        - hermes/config.yaml
+        - quarkstar/Dockerfile
+
+    - name: Read the render group GID
+      ansible.builtin.stat:
+        path: "{{ bc250_render_device }}"
+      register: ai_render_dev
+      changed_when: false
+      become: false
+
+    - name: Set the render group GID in the ai stack .env
+      ansible.builtin.lineinfile:
+        path: "{{ bc250_stacks_dest }}/ai/.env"
+        regex: '^RENDER_GID=.*$'
+        line: RENDER_GID={{ ai_render_dev.stat.gid }}
+        backup: false
+      become: false
+      when: ai_render_dev.stat.exists
+
+    # Layer-cached; a cold build takes ~15 min, re-runs are no-ops.
+    - name: Build the q36 engine image
+      ansible.builtin.command:
+        cmd: docker compose build engine
+        chdir: "{{ bc250_stacks_dest }}/ai"
+      become: false
+      changed_when: false
+
+    - name: Deploy the ai stack containers
+      community.docker.docker_compose_v2:
+        project_src: "{{ bc250_stacks_dest }}/ai"
+        pull: missing
+        state: present
+      become: false
+
+    # Last: sees the render group added above (the connection was reset since).
+    - name: Validate the BC-250 host state
+      ansible.builtin.import_tasks: roles/bc250/tasks/validate.yml

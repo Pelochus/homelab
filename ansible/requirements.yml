@@ -2,3 +2,4 @@
 # install with: ansible-galaxy collection install -r ansible/requirements.yml
 collections:
   - name: community.docker
+  - name: community.general

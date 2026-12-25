@@ -1,4 +1,11 @@
 ---
+- name: Set the login shell
+  ansible.builtin.user:
+    name: "{{ user }}"
+    shell: "{{ config_shell }}"
+  become: true
+  when: config_shell | length > 0
+
 - name: Add the shell block to .bashrc
   vars:
     aliases_file: "{{ role_path }}/files/bashrc-block.txt"
@@ -7,13 +14,21 @@
     marker: "# {mark} Ansible managed aliases block"
     block: "{{ lookup('ansible.builtin.file', aliases_file) }}"
 
-- name: Install OS-related dependencies
+- name: Install OS-related dependencies (Debian)
   ansible.builtin.apt:
-    pkg: "{{ config_syspkgs }}"
+    pkg: "{{ config_syspkgs_common + config_syspkgs }}"
     state: present
     update_cache: true
     cache_valid_time: "{{ apt_cache_valid_time_installs }}"
   become: true
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Install OS-related dependencies (Arch)
+  community.general.pacman:
+    name: "{{ config_syspkgs_common + config_syspkgs }}"
+    state: present
+  become: true
+  when: ansible_facts['os_family'] == 'Archlinux'
 
 - name: Configure unattended package upgrades
   ansible.builtin.copy:
@@ -23,6 +38,7 @@
     group: root
     mode: "0644"
   become: true
+  when: ansible_facts['os_family'] == 'Debian'
 
 - name: Set the OS timezone
   ansible.builtin.command: /usr/bin/timedatectl set-timezone {{ config_timezone }}
@@ -36,3 +52,4 @@
 
 - name: Apply the systemd refresh schedule
   ansible.builtin.import_tasks: scheduler.yml
+  when: config_refresh_enabled

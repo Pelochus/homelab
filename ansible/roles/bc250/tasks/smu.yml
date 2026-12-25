@@ -1,0 +1,60 @@
+---
+# bc250_smu_oc --install reads the source config below, writes /etc/bc250-smu-oc.conf
+# and bc250-smu-oc.service (applies at boot). The unit is (re)installed whenever the
+# source config is newer than it; apply immediately with: systemctl start bc250-smu-oc
+- name: Create the smu_oc virtualenv
+  ansible.builtin.command:
+    cmd: python -m venv {{ bc250_smu_venv }}
+    creates: "{{ bc250_smu_venv }}/bin/bc250-apply"
+  become: true
+
+- name: Install bc250_smu_oc into the virtualenv
+  ansible.builtin.pip:
+    name: "git+{{ bc250_smu_gh }}@{{ bc250_smu_sha }}"
+    virtualenv: "{{ bc250_smu_venv }}"
+    state: present
+  become: true
+
+- name: Symlink the smu_oc tools into /usr/local/bin
+  ansible.builtin.file:
+    src: "{{ bc250_smu_venv }}/bin/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    state: link
+    force: true
+  become: true
+  loop:
+    - bc250-apply
+    - bc250-detect
+
+- name: Lay down the smu_oc source configuration
+  ansible.builtin.template:
+    src: bc250-smu-oc.conf.j2
+    dest: /usr/local/etc/bc250-smu-oc.conf
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+
+- name: Stat the smu_oc source configuration
+  ansible.builtin.stat:
+    path: /usr/local/etc/bc250-smu-oc.conf
+  register: bc250_smu_conf
+
+- name: Stat the installed smu_oc service
+  ansible.builtin.stat:
+    path: /etc/systemd/system/bc250-smu-oc.service
+  register: bc250_smu_unit
+
+- name: Install the smu_oc service from the source configuration
+  ansible.builtin.command:
+    cmd: "{{ bc250_smu_venv }}/bin/bc250-apply --install /usr/local/etc/bc250-smu-oc.conf"
+  when: not bc250_smu_unit.stat.exists or bc250_smu_conf.stat.mtime > bc250_smu_unit.stat.mtime
+  become: true
+  changed_when: true
+
+- name: Ensure the smu_oc service is enabled
+  ansible.builtin.systemd:
+    name: bc250-smu-oc
+    enabled: true
+    daemon_reload: true
+  become: true
