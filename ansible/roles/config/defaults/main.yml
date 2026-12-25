@@ -1,57 +1,20 @@
 ---
 config_bashrc_path: /home/{{ user }}/.bashrc
 
-# OS tooling
-config_syspkgs:
-  - build-essential
-  - unattended-upgrades
-  - traceroute
-  - wget
-  - curl
-  - nano
-  - neovim
-  - htop
-  - btop
-  - lm-sensors
-  - smartmontools
-  - watchdog
-  - iperf3
-  - fastfetch
-  - intel-opencl-icd
-  - intel-media-va-driver-non-free
-  - vainfo
-  - intel-gpu-tools
-  - bleachbit
+# empty keeps the node's current login shell
+config_shell: ""
 
-  - jq
-  - lsof
-  - sysstat
-  - iotop
-  - bind9-dnsutils
-  - tmux
-  - zip
-  - unzip
+# Cross-distro package list (names identical on Debian + Arch), defined in
+# group_vars/all.yml as config_syspkgs_common. config_syspkgs holds only the
+# per-group distro-/hardware-specific names. The role installs common + specific.
+config_syspkgs_common: []
 
-  # switchable: uncomment when a node needs them
-  # - tcpdump
-  # - netcat-openbsd
-  # - cifs-utils
-  # - hdparm
-  # - pigz
-
-  # modern coreutils replacements
-  - eza
-  - bat
-  - ripgrep
-  - fd-find
-  - zoxide
-  - duf
-  - ncdu
-  - pv
-  - fzf
-  - du-dust
+config_syspkgs: []
 
 config_timezone: Europe/Madrid
+
+# set false on nodes that run no docker stacks
+config_refresh_enabled: true
 
 config_refresh_unit: homelab-refresh
 

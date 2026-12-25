@@ -13,3 +13,32 @@ compose_stacks:
 apt_cache_valid_time_installs: 3600
 
 docker_prune_filter: 240h
+
+# Cross-distro package list; per-group specifics go in config_syspkgs.
+config_syspkgs_common:
+  - traceroute
+  - wget
+  - curl
+  - nano
+  - neovim
+  - htop
+  - btop
+  - smartmontools
+  - iperf3
+  - fastfetch
+  - bleachbit
+  - jq
+  - lsof
+  - sysstat
+  - iotop
+  - tmux
+  - zip
+  - unzip
+  - eza
+  - bat
+  - ripgrep
+  - zoxide
+  - duf
+  - ncdu
+  - pv
+  - fzf

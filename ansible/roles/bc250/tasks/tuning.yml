@@ -1,0 +1,37 @@
+---
+- name: Ensure the local admin config directory exists
+  ansible.builtin.file:
+    path: /usr/local/etc
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Lay down the bc250 tuning script
+  ansible.builtin.template:
+    src: bc250-tuning.sh.j2
+    dest: /usr/local/sbin/bc250-tuning
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+  notify: Restart bc250 tuning
+
+- name: Lay down the bc250 tuning unit
+  ansible.builtin.template:
+    src: bc250-tuning.service.j2
+    dest: /etc/systemd/system/bc250-tuning.service
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Restart bc250 tuning
+
+- name: Ensure bc250 tuning is enabled and applied
+  ansible.builtin.systemd:
+    name: bc250-tuning
+    enabled: true
+    state: started
+    daemon_reload: true
+  become: true

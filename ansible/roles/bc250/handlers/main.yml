@@ -1,0 +1,27 @@
+---
+- name: Restart bc250 tuning
+  ansible.builtin.systemd:
+    name: bc250-tuning
+    daemon_reload: true
+    state: restarted
+  become: true
+
+- name: Restart GPU governor
+  ansible.builtin.systemd:
+    name: cyan-skillfish-governor-smu
+    daemon_reload: true
+    state: restarted
+  become: true
+
+# limine-snapper-sync nodes boot from snapshot images that limine-mkinitcpio
+# (re)generates; plain mkinitcpio -P does not reach them.
+- name: Rebuild initramfs
+  ansible.builtin.shell:
+    cmd: |
+      if command -v limine-mkinitcpio >/dev/null 2>&1; then
+        limine-mkinitcpio
+      else
+        mkinitcpio -P
+      fi
+  become: true
+  changed_when: true

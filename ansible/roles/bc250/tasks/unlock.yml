@@ -1,0 +1,165 @@
+---
+# One-shot unlocks are guarded by markers under /var/lib/bc250/ (created after success).
+- name: Ensure the bc250 state directory
+  ansible.builtin.file:
+    path: /var/lib/bc250
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+# The CU manager stops/restarts the GPU governor around its SMU writes itself.
+- name: Unlock the GPU CUs (24 -> 40)
+  when: bc250_cu_unlock_enabled
+  block:
+    - name: Install the CU live manager
+      ansible.builtin.get_url:
+        url: "{{ bc250_cu_raw }}/bc250-cu-live-manager.sh"
+        dest: /usr/local/bin/bc250-cu-live-manager
+        owner: root
+        group: root
+        mode: "0755"
+      become: true
+
+    - name: Ensure the CU unlock prerequisites
+      ansible.builtin.package:
+        name:
+          - umr
+          - libdrm
+        state: present
+      become: true
+
+    - name: Enable all CUs (live)
+      ansible.builtin.command:
+        cmd: /usr/local/bin/bc250-cu-live-manager enable all --yes
+      become: true
+      args:
+        creates: /var/lib/bc250/cu-live.done
+
+    - name: Persist the CU mask table as the boot profile
+      ansible.builtin.command:
+        cmd: /usr/local/bin/bc250-cu-live-manager write-service-table --yes
+      become: true
+      args:
+        creates: /var/lib/bc250/cu-live.done
+
+    - name: Install the CU boot service
+      ansible.builtin.command:
+        cmd: /usr/local/bin/bc250-cu-live-manager install-service --yes
+      become: true
+      args:
+        creates: /var/lib/bc250/cu-live.done
+
+    - name: Mark the CU unlock done
+      ansible.builtin.file:
+        path: /var/lib/bc250/cu-live.done
+        state: touch
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+
+# A cold boot reverts the core unlock (escape hatch).
+- name: Unlock the CPU cores (6 -> 8)
+  when: bc250_core_unlock_enabled
+  block:
+    - name: Install the 8-core unlock script
+      ansible.builtin.get_url:
+        url: "{{ bc250_core_raw }}/bc250-8core-unlock.sh"
+        dest: /usr/local/bin/bc250-8core-unlock
+        owner: root
+        group: root
+        mode: "0755"
+      become: true
+
+    - name: Enable the two factory-disabled cores
+      ansible.builtin.command:
+        cmd: /usr/local/bin/bc250-8core-unlock install
+      become: true
+      args:
+        creates: /var/lib/bc250/core-unlock.done
+
+    - name: Install the 8-core ACPI tables
+      ansible.builtin.get_url:
+        url: "{{ bc250_core_acpi_base_url }}/{{ item.name }}"
+        dest: "{{ bc250_acpi_override_dir }}/{{ item.name }}"
+        checksum: "sha256:{{ item.sha256 }}"
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+      loop: "{{ bc250_core_acpi_tables }}"
+      loop_control:
+        label: "{{ item.name }}"
+      notify: Rebuild initramfs
+
+    - name: Mark the core unlock done
+      ansible.builtin.file:
+        path: /var/lib/bc250/core-unlock.done
+        state: touch
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+
+# One-shot extended-CMOS write; the split applies after a reboot.
+- name: Set the VRAM split
+  when: bc250_vram_unlock_enabled
+  block:
+    - name: Fetch the memcfg release
+      ansible.builtin.get_url:
+        url: "{{ bc250_memcfg_zip }}"
+        dest: /usr/local/src/bc250_memcfg.zip
+        checksum: "sha256:{{ bc250_memcfg_zip_sha256 }}"
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+
+    - name: Unpack memcfg
+      ansible.builtin.unarchive:
+        src: /usr/local/src/bc250_memcfg.zip
+        dest: /usr/local/src
+        remote_src: true
+        creates: /usr/local/src/bc250_memcfg/bc250memcfg
+      become: true
+
+    - name: Write the UMA_SIZE split
+      ansible.builtin.command:
+        cmd: /usr/local/src/bc250_memcfg/bc250memcfg UMA_SIZE {{ bc250_vram_uma_size_mb }}
+      become: true
+      args:
+        creates: /var/lib/bc250/vram-uma.done
+
+    - name: Mark the VRAM split done
+      ansible.builtin.file:
+        path: /var/lib/bc250/vram-uma.done
+        state: touch
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+
+    - name: Raise the dynamic VRAM ceiling in the limine entry source
+      ansible.builtin.blockinfile:
+        path: /etc/default/limine
+        marker: "# {mark} ANSIBLE MANAGED BLOCK bc250 vram ceiling"
+        block: |
+          KERNEL_CMDLINE[default]+="{{ bc250_vram_ceiling_cmdline }}"
+        owner: root
+        group: root
+        mode: "0644"
+      become: true
+      register: bc250_limine_source
+      when: bc250_vram_ceiling_cmdline | length > 0
+
+    # limine-update is the sanctioned regenerator; editing limine.conf directly can brick boot.
+    - name: Regenerate the boot entries with the ceiling
+      ansible.builtin.command:
+        cmd: limine-update
+      become: true
+      when:
+        - bc250_vram_ceiling_cmdline | length > 0
+        - bc250_limine_source.changed | default(false)
+      changed_when: true

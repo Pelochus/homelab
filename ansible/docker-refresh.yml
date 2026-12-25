@@ -1,6 +1,6 @@
 ---
 - name: Refresh Docker images
-  hosts: all
+  hosts: master
   become: true
 
   # run monthly by the homelab-refresh timer

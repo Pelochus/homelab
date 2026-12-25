@@ -4,3 +4,5 @@ ansible/roles/deploy/tasks/web.yml command-instead-of-module
 ansible/docker-refresh.yml jinja[spacing]
 # systemd_service cannot report whether the daemon is already running
 ansible/roles/config/tasks/watchdog.yml command-instead-of-module
+# no module for PCI-ID device resolution, `systemctl is-active`, or `id -nG`
+ansible/roles/bc250/tasks/validate.yml command-instead-of-module

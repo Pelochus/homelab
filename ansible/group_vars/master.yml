@@ -1,5 +1,26 @@
 ---
-# per-node overrides for the master node
+# per-node overrides for the master node (N100: Ubuntu 26.04, Intel QuickSync)
 # backups_paths:
 #   - "{{ homelab_root }}/docker"
 # backups_dest: /mnt/nvme/BolloNAS/backups
+
+config_syspkgs:
+  - build-essential
+  - unattended-upgrades
+  - watchdog
+  - lm-sensors
+  - bind9-dnsutils
+  - fd-find
+  - du-dust
+
+  - intel-opencl-icd
+  - intel-media-va-driver-non-free
+  - vainfo
+  - intel-gpu-tools
+
+  # switchable: uncomment when a node needs them
+  # - tcpdump
+  # - netcat-openbsd
+  # - cifs-utils
+  # - hdparm
+  # - pigz

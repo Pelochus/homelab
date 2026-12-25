@@ -1,0 +1,19 @@
+---
+- name: Tune the BC-250 GPU
+  ansible.builtin.import_tasks: governor.yml
+  when: bc250_governor_enabled
+
+- name: Install the BC-250 ACPI override tables
+  ansible.builtin.import_tasks: acpi.yml
+  when: bc250_acpi_enabled
+
+- name: Set up boot-time tuning (CPU scaling governor)
+  ansible.builtin.import_tasks: tuning.yml
+  when: bc250_tuning_enabled
+
+- name: Set up bc250_smu_oc (CPU OC/undervolt tooling)
+  ansible.builtin.import_tasks: smu.yml
+  when: bc250_smu_enabled
+
+- name: Prepare the BC-250 hardware unlocks
+  ansible.builtin.import_tasks: unlock.yml

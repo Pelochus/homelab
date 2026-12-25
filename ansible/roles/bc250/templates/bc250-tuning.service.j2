@@ -1,0 +1,11 @@
+[Unit]
+Description=BC-250 boot-time tuning (CPU scaling governor)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/bc250-tuning
+
+[Install]
+WantedBy=multi-user.target
