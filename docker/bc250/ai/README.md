@@ -1,19 +1,17 @@
 # bc250 AI stack
 
-The Hermes Agent WebUI, its gateway daemon, and a QuarkStar (q36) inference engine, composed on the
+The Hermes gateway (built-in webapp) and a QuarkStar (q36) inference engine, composed on the
 `panaderia` bridge (`10.0.2.0/24`) on the bc250 (PanaderIA) node. The engine is
 the only thing that touches the GPU; Hermes reaches it at `http://engine:8080/v1`,
 so no engine port is published.
 
 ## Layout
 
-- `docker-compose.yml` — the three services and the `panaderia` network; the engine
+- `docker-compose.yml` — the two services and the `panaderia` network; the engine
   builds from `quarkstar/`.
 - `.env` — node facts and the model knobs (tracked).
-- `.secrets.env` — the WebUI password and the gateway API key (gitignored, mode
-  `0600`; ansible copies it to the node).
-- `hermes/agent/` — gateway state: `config.yaml` (tracked), `data/`, `agent-src/` (gitignored).
-- `hermes/webui/` — WebUI state: `config.yaml` (tracked), `data/`, `workspace/`, `agent-src/` (gitignored).
+- `.secrets.env` — the gateway API key (gitignored, mode `0600`; ansible copies it to the node).
+- `hermes/data/` — live Hermes state, mounted as `/home/hermes/.hermes`; `config.yaml` is tracked, the rest is gitignored.
 - `quarkstar/Dockerfile` — the engine image: QuarkStar (q36).
 - `models/` — GGUF weights (gitignored).
 - `kv/` — the q36 disk KV cache (gitignored; cache files hold verbatim prompt text).
@@ -27,7 +25,7 @@ on the node:
 ```bash
 cd docker/bc250/ai
 docker compose build engine     # first time ~15 min, layer-cached afterwards
-docker compose up --detach      # engine first, then agent + WebUI
+docker compose up --detach      # engine first, then hermes
 ```
 
 The engine serves whatever `MODEL_FILE` names in `.env`; if that GGUF is not
@@ -38,33 +36,18 @@ hf download unsloth/Muse-Glimmer-1.5-30B-GGUF Muse-Glimmer-1.5-30B-UD-IQ3_XXS.gg
     --local-dir models
 ```
 
-The WebUI is published on `http://<node>:8787`; sign in with the password from
-`.secrets.env`.
+The webapp is published on `${HERMES_WEBAPP_PORT:-9120}` and the API on `8642`; sign in with the dashboard credentials in `hermes/data/config.yaml`.
 
-## Gateway agent (scheduled jobs)
+## Gateway (scheduled jobs)
 
-The `hermes-agent` container runs `hermes gateway` — the daemon that ticks the
-Tasks-panel scheduler every 60 s. The WebUI alone only fires jobs on "Run now";
-without the gateway, cron jobs sit idle. It has its own `hermes/agent/data` (config,
-sessions, state) and the engine provider with the WebUI, which reaches it at
-`http://hermes-agent:8642` (`HERMES_API_URL`).
+`hermes` runs `hermes gateway` — the daemon that ticks the Tasks-panel scheduler every 60 s.
+Without it, cron jobs sit idle. It uses `hermes/data` (config, sessions, state) and reaches the
+engine at `http://engine:8080/v1`.
 
-- The API listener on node-local `127.0.0.1:8642` binds only when
-  `API_SERVER_KEY` in `.secrets.env` is at least 16 chars; the WebUI probe uses
-  the same value as `HERMES_WEBUI_GATEWAY_API_KEY`. Rotate both lines together.
-- Verify on the node: `docker compose exec hermes-agent hermes gateway status`
-  or `curl -s http://127.0.0.1:8642/health/detailed`. In the UI, System
-  Settings should show the gateway pill green.
-- The gateway is managed outside the WebUI (#8391): restart it with
-  `docker compose restart hermes-agent`, not the UI buttons.
-- The `hermes/agent/agent-src/` bind mount carries the agent source (`/opt/hermes`,
-  the image's venv) into the gateway container, and `hermes/webui/agent-src/` into
-  the WebUI container. Docker does not seed bind mounts — populate each once per
-  node: `docker create --name seed nousresearch/hermes-agent:latest && docker cp
-  seed:/opt/hermes/. <dir>/agent-src/ && docker rm seed`. After an agent image upgrade, refresh
-  the directory the same way, or the containers keep the old source.
-- Tools triggered from chat run in the WebUI container (#681) — the UI image
-  carries no git/node; the gateway container is no tool host.
+- The API listener binds when `API_SERVER_KEY` in `.secrets.env` is at least 16 chars.
+- Verify on the node: `docker compose exec hermes hermes gateway status` or
+  `curl -s http://127.0.0.1:8642/health/detailed`.
+- Restart it with `docker compose restart hermes`.
 
 ## Engine: QuarkStar (q36)
 
@@ -75,7 +58,7 @@ q36 specifics that matter for the stack:
 
 - **UD quant only.** GSQ-RCO fails q36's tokenizer pre-gate and BF16 embedding
   whitelist; UD-IQ3_XXS passes both.
-- **Reasoning**: `agent.reasoning_effort` in both configs (`low`); a short
+- **Reasoning**: `agent.reasoning_effort` in `hermes/data/config.yaml` (`low`); a short
   `max_tokens` can be spent entirely on reasoning, leaving `content` empty.
 - **`-n` caps output** (`MAX_OUTPUT_TOKENS`, default 8192).
 - **Disk KV cache** (`--kv-disk-dir`, 8192 MiB): background Hermes requests would
