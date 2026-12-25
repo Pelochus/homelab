@@ -8,6 +8,27 @@ docker/*/*
 docker/*/.secrets.env
 !docker/web/web
 
+# bc250 stacks nest one level deeper: docker/bc250/<stack>/
+!docker/bc250/*/
+docker/bc250/*/*
+!docker/bc250/*/docker-compose.yml
+!docker/bc250/*/.env
+!docker/bc250/*/README.md
+docker/bc250/*/.secrets.env
+
+# ai stack: per-service hermes configs and the engine Dockerfiles only
+!docker/bc250/ai/hermes/data/config.yaml
+!docker/bc250/ai/quarkstar/Dockerfile
+!docker/bc250/ai/preonstar/
+!docker/bc250/ai/preonstar/Dockerfile
+
+# ai stack state
+docker/bc250/ai/models/
+docker/bc250/ai/kv/
+docker/bc250/ai/hermes/*/data/
+docker/bc250/ai/hermes/*/agent-src/
+docker/bc250/ai/hermes/webui/workspace/
+
 # logs and tool state
 logs/
 .pi/

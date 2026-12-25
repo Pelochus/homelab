@@ -1,0 +1,28 @@
+---
+services:
+  beszel-agent:
+    container_name: beszel-agent
+    image: henrygd/beszel-agent:latest
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', '/agent', 'health']
+      interval: 120s
+      timeout: 5s
+    # TOKEN and KEY come from the gitignored .secrets.env
+    env_file:
+      - path: ./.secrets.env
+        required: false
+    volumes:
+      - ./beszel-data:/var/lib/beszel-agent
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      LISTEN: 45876
+      HUB_URL: ${BESZEL_URL}
+    networks:
+      panaderia:
+        ipv4_address: 10.0.2.20
+
+networks:
+  panaderia:
+    external: true

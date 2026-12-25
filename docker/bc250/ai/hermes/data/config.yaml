@@ -1,0 +1,71 @@
+# Engine provider; ${MODEL_ID} comes from .env.
+model:
+  provider: llama-cpp
+  default: ${MODEL_ID}
+  base_url: http://engine:8080/v1
+
+providers:
+  llama-cpp:
+    api: http://engine:8080/v1
+    name: llama-cpp
+    default_model: ${MODEL_ID}
+
+# q36's default (high) is slow/verbose; restart after editing.
+agent:
+  reasoning_effort: low
+
+voice:
+  voice_chat_mode: chained
+_config_version: 61
+
+webapp:
+  enabled: true
+  host: 0.0.0.0
+  port: 9120
+  public_url: "https://hermes.serverbollo.duckdns.org"
+
+plugins:
+  enabled:
+    - disk-cleanup
+    - google
+    - hermes-mobile-app-connector
+    - hermes-vcc-engine
+    - qqbot
+    - weixin
+  disabled:
+    - platforms/bluebubbles
+    - platforms/line
+    - platforms/slack
+    - platforms/teams
+    - web/brave_free
+    - web/exa
+_default_plugins_installed:
+  - google
+  - hermes-mobile-app-connector
+  - qqbot
+  - weixin
+
+dashboard:
+  basic_auth:
+    username: pelochus
+    password_hash: scrypt$16384$8$1$1V3012+PgFCOhj2zjnkKBA==$pC/v8MCkmkbReeismMd6WrgW+41f8CJkB+kG6g0xuwY=
+    secret: O52iVa12uvNxHeNoEK7AiyFIh9Wxjl4Gbumu0rvpaEc
+
+telemetry:
+  shared_metrics:
+    enabled: false
+    send: false
+    offer_version: 2
+approvals:
+  mode: "off"
+display:
+  pet:
+    enabled: false
+    slug: boxcat
+platforms:
+  telegram:
+    enabled: true
+context:
+  engine: vcc
+compression:
+  protect_last_n: 15
