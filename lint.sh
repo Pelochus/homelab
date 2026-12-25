@@ -79,8 +79,9 @@ fi
 
 if command -v docker > /dev/null
 then
-    for compose in docker/*/docker-compose.yml
+    for compose in docker/*/docker-compose.yml docker/bc250/*/docker-compose.yml
     do
+        [ -e "$compose" ] || continue
         docker compose -f "$compose" config > /dev/null
     done
 fi

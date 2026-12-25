@@ -8,6 +8,17 @@ docker/*/*
 docker/*/.secrets.env
 !docker/web/web
 
+# bc250 stacks nest one level deeper: docker/bc250/<stack>/
+!docker/bc250/*/
+docker/bc250/*/*
+!docker/bc250/*/docker-compose.yml
+!docker/bc250/*/.env
+!docker/bc250/*/README.md
+docker/bc250/*/.secrets.env
+!docker/bc250/ai/hermes/config.yaml
+!docker/bc250/ai/quarkstar/
+!docker/bc250/ai/quarkstar/Dockerfile
+
 # logs and tool state
 logs/
 .pi/

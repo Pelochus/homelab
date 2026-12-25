@@ -1,0 +1,16 @@
+---
+# Pre-seeds the engine as the chat provider (skips the onboarding wizard);
+# ${MODEL_ID} resolves from the container env, so switching models is a .env edit.
+model:
+  provider: llama-cpp
+  default: ${MODEL_ID}
+  base_url: http://engine:8080/v1
+
+providers:
+  llama-cpp:
+    api: http://engine:8080/v1
+    name: llama-cpp
+    default_model: ${MODEL_ID}
+voice:
+  voice_chat_mode: chained
+_config_version: 61

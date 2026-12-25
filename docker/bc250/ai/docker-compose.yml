@@ -1,0 +1,113 @@
+---
+services:
+  engine:
+    container_name: panaderia-engine
+    image: quarkstar:latest
+    build:
+      context: ./quarkstar
+    restart: unless-stopped
+    oom_score_adj: -500
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128
+      - /dev/dri/card0:/dev/dri/card0
+    # Render GID is per-node; .env stays empty and the deploy fills it.
+    group_add:
+      - ${RENDER_GID:-root}
+    volumes:
+      - ./models:/models
+      - ./kv:/kv
+    command:
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - -m
+      - /models/${MODEL_FILE}
+      - --ctx
+      - ${CTX_SIZE}
+      - -ctk
+      - q8_0
+      - -ctv
+      - q4_0
+      - --kv-disk-dir
+      - /kv
+      - --kv-disk-space-mb
+      - "8192"
+      - -n
+      - ${MAX_OUTPUT_TOKENS:-8192}
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080/v1/models"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 300s
+    networks:
+      panaderia:
+        ipv4_address: 10.0.2.10
+
+  hermes-agent:
+    container_name: panaderia-hermes-agent
+    image: nousresearch/hermes-agent:latest
+    command: gateway run
+    restart: unless-stopped
+    depends_on:
+      engine:
+        condition: service_healthy
+    env_file:
+      - path: ./.secrets.env
+        required: false
+    environment:
+      - HERMES_HOME=/home/hermes/.hermes
+      # Image default /opt/data ≠ shared home → write guard would silently
+      # refuse every write (#9053). Keep this equal to HERMES_HOME.
+      - HERMES_WRITE_SAFE_ROOT=/home/hermes/.hermes
+      - HERMES_UID=${UID:-1000}
+      - HERMES_GID=${GID:-1000}
+      - MODEL_ID=${MODEL_ID}
+      - API_SERVER_ENABLED=true
+      - API_SERVER_HOST=0.0.0.0
+    volumes:
+      - ./hermes/data:/home/hermes/.hermes
+      - ./hermes/config.yaml:/home/hermes/.hermes/config.yaml
+      - ./hermes/agent-src:/opt/hermes
+    ports:
+      - 127.0.0.1:8642:8642
+    networks:
+      panaderia:
+        ipv4_address: 10.0.2.11
+
+  hermes:
+    container_name: panaderia-hermes
+    image: ghcr.io/nesquena/hermes-webui:latest
+    init: true
+    restart: unless-stopped
+    depends_on:
+      engine:
+        condition: service_healthy
+      hermes-agent:
+        condition: service_started
+    env_file:
+      - path: ./.secrets.env
+        required: false
+    environment:
+      - WANTED_UID=${UID:-1000}
+      - WANTED_GID=${GID:-1000}
+      - HERMES_WEBUI_HOST=0.0.0.0
+      - HERMES_WEBUI_PORT=8787
+      - HERMES_WEBUI_STATE_DIR=/home/hermeswebui/.hermes/webui
+      - HERMES_API_URL=http://hermes-agent:8642
+      - MODEL_ID=${MODEL_ID}
+    volumes:
+      - ./hermes/data:/home/hermeswebui/.hermes
+      - ./hermes/config.yaml:/home/hermeswebui/.hermes/config.yaml
+      - ./hermes/workspace:/workspace
+      - ./hermes/agent-src:/home/hermeswebui/.hermes/hermes-agent:ro
+    ports:
+      - ${HERMES_WEBUI_PORT:-8787}:8787
+    networks:
+      panaderia:
+        ipv4_address: 10.0.2.12
+
+networks:
+  panaderia:
+    external: true
