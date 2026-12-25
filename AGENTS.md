@@ -73,8 +73,8 @@ its own playbook in this repo, not a new repo and not a playbook that branches.
 
 | Path | Role |
 | --- | --- |
-| `ansible/` | roles (`config`, `deploy`, `backups`), `hosts`, `group_vars/all.yml`, `requirements.yml` |
-| `ansible/*.yml` | the entry playbooks: `software-deploy`, `os-config`, `docker-refresh`, `backup` |
+| `ansible/` | roles (`config`, `deploy`, `backups`, `bc250`), `hosts`, `group_vars/all.yml`, `requirements.yml` |
+| `ansible/*.yml` | the entry playbooks: `software-deploy`, `os-config`, `docker-refresh`, `backup`, `bc250` |
 | `docker/<stack>/` | one compose stack per service group: `media`, `monitoring`, `networking`, `others`, `web` |
 | `docker/<stack>/.env` | node facts for that stack, tracked |
 | `docker/<stack>/.secrets.env` | secrets for that stack, gitignored, read through `env_file` |

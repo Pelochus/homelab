@@ -18,12 +18,10 @@ Hostname `serverbollo`.
 
 ## Networking
 
-Private addressing on **10.0.0.0/16**:
-
-- `10.0.0.0/24` router and DHCP
-- `10.0.1.0/24` this server; every container sits on the `homelab` Docker network from
-  `10.0.1.10` up, gateway `10.0.1.1`
-- `10.0.2.0/24` reserved for the Raspberry Pi running the 3D-printer cam
+Private addressing in a single /16, split into per-host /24 segments. This server's containers
+join the `homelab` Docker network; the bc250 node (PanaderIA) runs its containers on a separate
+`panaderia` network. The subnets, gateways, and addresses live in the Ansible inventory and
+group vars — not restated here.
 
 ## Future upgrades
 
@@ -34,6 +32,8 @@ Private addressing on **10.0.0.0/16**:
 ## TODO
 
 - Cable management and a case
+- Stack-layout symmetry: bc250's stacks nest under `docker/bc250/<stack>/` — decide whether
+  this node's should mirror that under `docker/n100/<stack>/` or stay at `docker/<stack>/`
 
 ## Related
 

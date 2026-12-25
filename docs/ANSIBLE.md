@@ -10,14 +10,17 @@ Ansible automates the OS layer and the service deploy.
   share, `homelab` network, stacks present
 - `docker-refresh.yml` → inline tasks: pull every stack, prune old images
 - `backup.yml` → role `backups`: **stub**, the script layer does the work
+- `bc250.yml` → roles `config` + `bc250`, then the node's Docker stacks and the AI stack:
+  the BC-250 end to end — packages, OS settings, hardware tuning, beszel agent, and the
+  `docker/bc250/ai/` Hermes+QuarkStar compose on the `panaderia` network
 
 ```bash
-cd ~/homelab/ansible && sudo ansible-playbook os-config.yml
+cd ~/Documents/homelab/ansible && sudo ansible-playbook os-config.yml
 ```
 
 ## Roles (`ansible/roles/`)
 
-- `config`, `deploy`, `backups` (stub)
+- `config`, `deploy`, `backups` (stub), `bc250`
 - Role-level vars carry the role prefix (`config_*`, `deploy_*`, `backups_*`);
   `group_vars/all.yml` vars do not.
 
@@ -25,11 +28,13 @@ cd ~/homelab/ansible && sudo ansible-playbook os-config.yml
 
 - `ansible/group_vars/all.yml` — shared facts: `user`, `homelab_root`, `compose_stacks`,
   `apt_cache_valid_time_installs`, `docker_prune_filter`
-- `ansible/group_vars/<node>.yml` — per-node overrides; empty today, the commented
-  `backups_paths` and `backups_dest` show the shape
+- `ansible/group_vars/<node>.yml` — per-node facts; `bc250.yml` carries the node shell,
+  package list and tuning facts; the commented `backups_paths` and `backups_dest`
+  show the backups shape
 - `ansible/roles/<role>/defaults/main.yml` — the role-prefixed facts (`deploy_samba_share`,
   `config_timezone`), overridden by a group file
-- `ansible/hosts` — `[master]` = `serverbollo`; `[containers]` commented out
+- `ansible/hosts` — `[master]` = `serverbollo`; `[bc250]` = `panaderia` (AMD node);
+  `[containers]` commented out
 - `ansible/ansible.cfg` — `inventory = hosts`, `pipelining = True`
 - `ansible/requirements.yml` — `community.docker` collection, so
   `ansible-playbook -r ansible/requirements.yml` resolves the FQCNs
